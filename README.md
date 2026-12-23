@@ -10,15 +10,24 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 
 ## Instalar
 
-Necesita [Rust](https://rustup.rs) y Windows 10 u 11. Probado en Windows 11 con una pantalla.
+1. Descarga **[VorzLetras.exe](https://github.com/jArt352/vorzletras/releases/latest/download/VorzLetras.exe)** y ábrelo.
+2. Si Windows avisa de que no conoce el programa (no está firmado): **Más información → Ejecutar de todas formas**.
+3. Elige si quieres instalarlo o solo abrirlo. No necesita permisos de administrador.
+4. Pon música en Spotify y acepta buscar la letra.
+
+- **Que no se abra con Windows:** clic derecho → **Abrir al iniciar Windows**.
+- **Desinstalar:** Configuración de Windows → **Aplicaciones instaladas**.
+
+Para Windows 10 y 11. De momento solo está probado en Windows 11 con una pantalla.
+
+### Desde el código
+
+Con [Rust](https://rustup.rs) instalado:
 
 ```powershell
 cargo build --release
 .\target\release\vorzletras.exe --instalar
 ```
-
-Queda en el menú Inicio y se abre al iniciar sesión (se cambia con clic derecho → **Abrir al iniciar Windows**).
-Se desinstala desde **Configuración → Aplicaciones instaladas**.
 
 ## Privacidad
 

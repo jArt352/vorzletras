@@ -112,6 +112,9 @@ fn main() -> eframe::Result {
         }
         "--desinstalar" => sistema::desinstalar(),
         _ => {
+            if !sistema::ofrecer_instalar() {
+                return Ok(());
+            }
             karaoke::activar();
             if karaoke::abierto() {
                 karaoke::sacar();

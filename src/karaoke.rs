@@ -96,11 +96,6 @@ pub fn activo() -> bool {
     cargar().activo
 }
 
-pub fn instalado() -> bool {
-    let e = cargar().exe;
-    !e.is_empty() && std::path::Path::new(&e).exists()
-}
-
 pub fn apuntar_exe(exe: &std::path::Path) {
     let mut p = cargar();
     p.exe = exe.display().to_string();
@@ -1267,7 +1262,7 @@ let en = pos2(x, r.center().y - g.size().y / 2.0 + (1.0 - a) * 5.0);
     /// Lo que se dice cuando no hay letra que enseñar.
     fn aviso(&mut self, ui: &mut egui::Ui, r: Rect, l: &Letra) {
         let (t, sub) = match l {
-            Letra::SinPermiso => ("Letra sincronizada", "Se busca en lrclib.net, un servicio abierto. Se le envían el título, el artista, el álbum y la duración de cada canción, nada más."),
+            Letra::SinPermiso => ("Letra sincronizada", "Se busca en lrclib.net, un servicio abierto. Se le envían el título, el artista y el álbum de cada canción, nada más."),
             Letra::Buscando => ("Buscando la letra…", ""),
             Letra::Instrumental => ("Instrumental", "Esta canción no tiene letra."),
             Letra::NoHay => ("Sin letra", "Nadie la ha añadido todavía a lrclib.net."),

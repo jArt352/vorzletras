@@ -1,0 +1,35 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Pruebas
+        run: cargo test --locked
+      - name: Compilar
+        run: cargo build --release --locked
+      - name: Preparar ejecutable
+        run: Copy-Item target\release\vorzletras.exe VorzLetras.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VorzLetras
+          path: VorzLetras.exe
+      - name: Publicar versión
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME VorzLetras.exe --title "VorzLetras $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file NOTAS.md

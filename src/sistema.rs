@@ -62,11 +62,55 @@ fn crear_acceso(exe: &std::path::Path) -> windows::core::Result<()> {
     }
 }
 
+fn instalado() -> PathBuf {
+    carpeta().join("vorzletras.exe")
+}
+
+fn aviso(texto: &str, estilo: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    unsafe { MessageBoxW(None, &HSTRING::from(texto), &HSTRING::from(NOMBRE), estilo | MB_SETFOREGROUND) }
+}
+
+/// Doble clic en una copia que no es la instalada: ofrece instalarla. Devuelve si hay que seguir
+/// y abrirlo tal cual, sin instalar.
+pub fn ofrecer_instalar() -> bool {
+    let (este, exe) = (yo(), instalado());
+    if cfg!(debug_assertions) || matches!((este.canonicalize(), exe.canonicalize()), (Ok(a), Ok(b)) if a == b) {
+        return true;
+    }
+    let ya = exe.exists();
+    let igual = ya && std::fs::read(&este).ok() == std::fs::read(&exe).ok();
+    let v = env!("CARGO_PKG_VERSION");
+    let r = if igual {
+        IDNO
+    } else if ya {
+        aviso(&format!("Ya tienes {NOMBRE} instalado.\n\n¿Quieres cambiarlo por esta versión ({v})? Tus ajustes se conservan."), MB_YESNOCANCEL | MB_ICONQUESTION)
+    } else {
+        aviso(
+            &format!("¿Quieres instalar {NOMBRE}?\n\nSí: queda en el menú Inicio y se abre con Windows.\nNo: solo se abre ahora, sin instalar nada."),
+            MB_YESNOCANCEL | MB_ICONQUESTION,
+        )
+    };
+    match r {
+        IDYES => {
+            if let Err(e) = instalar() {
+                aviso(&format!("No se pudo instalar.\n\n{e}"), MB_ICONERROR);
+            }
+            false
+        }
+        IDNO if ya => {
+            let _ = std::process::Command::new(exe).spawn();
+            false
+        }
+        IDNO => true,
+        _ => false,
+    }
+}
+
 /// Se copia a la carpeta de programas del usuario, con su acceso en Inicio, su arranque y su
 /// entrada en «Aplicaciones instaladas». Al terminar, se abre.
 pub fn instalar() -> Result<(), String> {
-    let nueva = !karaoke::instalado();
-    let exe = carpeta().join("vorzletras.exe");
+    let exe = instalado();
+    let nueva = !exe.exists();
     karaoke::cerrar();
     std::fs::create_dir_all(carpeta()).map_err(|e| e.to_string())?;
     if yo() != exe {
@@ -117,7 +161,7 @@ pub fn desinstalar() {
     }
     let _ = raiz.delete_subkey_all(QUITAR);
     let _ = std::fs::remove_file(acceso());
-    let exe = carpeta().join("vorzletras.exe");
+    let exe = instalado();
     if exe.exists() {
         // Un programa no puede borrarse a sí mismo: lo hace la consola un segundo después.
         // `rmdir` sin /s solo quita la carpeta si se queda vacía.
