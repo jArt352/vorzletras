@@ -8,6 +8,14 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 - Si la letra es de otra versión de la canción, no la muestra.
 - Tiene un icono junto al reloj para mostrarlo, esconderlo o cambiar sus opciones.
 
+<img src="docs/img/reproductor.png" alt="Reproductor flotante con la letra en modo karaoke" width="380">
+
+En pequeño:
+
+<img src="docs/img/compacto.png" alt="Reproductor en formato compacto, con la línea que suena" width="440">
+
+La canción de las capturas es inventada.
+
 ## Instalar
 
 1. Descarga **[VorzLetras.exe](https://github.com/jArt352/vorzletras/releases/latest/download/VorzLetras.exe)** y ábrelo.
