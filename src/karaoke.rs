@@ -491,8 +491,8 @@ fn poner_letras(ctx: &Context, asiaticas: bool) {
     let mut f = egui::FontDefinitions::default();
     let mut reserva = f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mut cargar = |nombre: &str, archivo: &str| {
-        let Ok(b) = std::fs::read(format!(r"C:\Windows\Fonts\{archivo}")) else { return false };
-        f.font_data.insert(nombre.into(), Arc::new(egui::FontData::from_owned(b)));
+        let Some(b) = eframe::fuente(std::path::Path::new(&format!(r"C:\Windows\Fonts\{archivo}"))) else { return false };
+        f.font_data.insert(nombre.into(), Arc::new(b));
         true
     };
     let (mut normal, mut negrita) = (vec![], vec![]);
@@ -1234,7 +1234,8 @@ impl Karaoke {
         let pista = Rect::from_center_size(r.center(), vec2(r.width(), g));
         let p = ui.painter();
         p.rect_filled(pista, CornerRadius::same(3), velo(56));
-        let x = pista.left() + pista.width() * f;
+        // De medio en medio punto: no se nota, y evita redibujarla treinta veces por segundo.
+        let x = ((pista.left() + pista.width() * f) * 2.0).round() / 2.0;
         p.rect_filled(Rect::from_min_max(pista.min, pos2(x, pista.bottom())), CornerRadius::same(3), Color32::from_rgb(240, 242, 248));
         p.circle_filled(pos2(x, pista.center().y), 6.0 * t, Color32::WHITE);
     }

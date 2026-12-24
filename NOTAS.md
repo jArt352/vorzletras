@@ -1,6 +1,7 @@
 Novedades de **VorzLetras**:
 
-- **Escondido no ocupa casi nada:** si Spotify está cerrado, o lo escondes, pasa de unos 90 MB de memoria a unos 4. Vuelve solo, en menos de medio segundo.
+- **Ocupa mucha menos memoria:** a la vista, de unos 95 MB a unos 9. Ahora se dibuja solo, sin cargar el controlador de la gráfica, y se ve igual.
+- **Escondido no ocupa casi nada:** si Spotify está cerrado, o lo escondes, se queda en unos 3 MB. Vuelve solo, en menos de medio segundo.
 - **La letra en marcha gasta la mitad** de procesador.
 - **Te cuenta lo nuevo:** al actualizarse, un aviso de Windows dice qué ha cambiado.
 

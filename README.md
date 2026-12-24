@@ -6,7 +6,7 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 - Se arrastra, se agranda desde los bordes y se queda pegado a los de la pantalla.
 - Se esconde mientras usas Spotify o hay algo a pantalla completa, y vuelve solo.
 - Si la letra es de otra versión de la canción, no la muestra.
-- Escondido, o con Spotify cerrado, casi no ocupa memoria.
+- Ligero: unos 9 MB de memoria a la vista, y unos 3 escondido o con Spotify cerrado.
 - Se actualiza solo cuando sale una versión nueva y te cuenta lo que trae. Se puede apagar en el menú.
 - Tiene un icono junto al reloj para mostrarlo, esconderlo o cambiar sus opciones.
 
@@ -66,4 +66,6 @@ La [Barra Personalizador](https://github.com/jArt352/barra-personalizador) lo us
 
 ## Licencia
 
-MIT. Proyecto independiente: no está afiliado a Spotify ni respaldado por Spotify.
+MIT. La carpeta `ligero` incluye código derivado de [eframe](https://github.com/emilk/egui), de Emil Ernerfeldt (MIT o Apache-2.0).
+
+Proyecto independiente: no está afiliado a Spotify ni respaldado por Spotify.

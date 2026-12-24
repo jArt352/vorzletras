@@ -77,9 +77,9 @@ fn estilo_de_sistema(h: HWND) {
 
 fn poner_estilo(ctx: &Context) {
     // Segoe UI: la letra del propio Windows, limpia y legible.
-    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
+    if let Some(letra) = eframe::fuente(std::path::Path::new(r"C:\Windows\Fonts\segoeui.ttf")) {
         let mut f = egui::FontDefinitions::default();
-        f.font_data.insert("segoe".into(), Arc::new(egui::FontData::from_owned(bytes)));
+        f.font_data.insert("segoe".into(), Arc::new(letra));
         if let Some(fam) = f.families.get_mut(&FontFamily::Proportional) {
             fam.insert(0, "segoe".into());
         }
