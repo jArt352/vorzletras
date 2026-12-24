@@ -69,3 +69,12 @@ La [Barra Personalizador](https://github.com/jArt352/barra-personalizador) lo us
 MIT. La carpeta `ligero` incluye código derivado de [eframe](https://github.com/emilk/egui), de Emil Ernerfeldt (MIT o Apache-2.0).
 
 Proyecto independiente: no está afiliado a Spotify ni respaldado por Spotify.
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/vorz-oscuro.svg">
+  <img src="docs/img/vorz-claro.svg" alt="Vorz" width="150">
+</picture>
+
+VorzLetras es un programa de **Vorz**.

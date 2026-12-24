@@ -161,6 +161,7 @@ pub fn instalar() -> Result<(), String> {
         }
         k.set_value("DisplayName", &NOMBRE)?;
         k.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"))?;
+        k.set_value("Publisher", &"Vorz")?;
         k.set_value("DisplayIcon", &format!("{},0", exe.display()))?;
         k.set_value("InstallLocation", &carpeta().display().to_string())?;
         k.set_value("UninstallString", &format!("\"{}\" --desinstalar", exe.display()))?;

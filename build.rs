@@ -4,6 +4,7 @@ fn main() {
         r.set_icon("assets/vorzletras.ico"); // recurso 1: también es el icono junto al reloj
         r.set("FileDescription", "VorzLetras");
         r.set("ProductName", "VorzLetras");
+        r.set("CompanyName", "Vorz");
         // Botones y diálogos con el estilo actual de Windows.
         r.set_manifest(
             r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
