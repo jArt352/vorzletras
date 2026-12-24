@@ -6,6 +6,7 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 - Se arrastra, se agranda desde los bordes y se queda pegado a los de la pantalla.
 - Se esconde mientras usas Spotify o hay algo a pantalla completa, y vuelve solo.
 - Si la letra es de otra versión de la canción, no la muestra.
+- Se actualiza solo cuando sale una versión nueva. Se puede apagar en el menú.
 - Tiene un icono junto al reloj para mostrarlo, esconderlo o cambiar sus opciones.
 
 <img src="docs/img/reproductor.png" alt="Reproductor flotante con la letra en modo karaoke" width="380">
@@ -24,6 +25,8 @@ La canción de las capturas es inventada.
 4. Pon música en Spotify y acepta buscar la letra.
 
 - **Que no se abra con Windows:** clic derecho → **Abrir al iniciar Windows**.
+- **Actualizar:** se hace solo. Mira si hay versión nueva al abrirse y cada 6 horas, y la instala cuando no lo estás
+  tocando. Para apagarlo: clic derecho → **Actualizar el programa solo**. De la 0.1.0 hay que pasar a mano una vez.
 - **Desinstalar:** Configuración de Windows → **Aplicaciones instaladas**.
 
 Para Windows 10 y 11. De momento solo está probado en Windows 11 con una pantalla.
@@ -42,6 +45,9 @@ cargo build --release
 Las letras vienen de [lrclib.net](https://lrclib.net), un servicio abierto. Se le envían el título, el artista y el
 disco de la canción, nada más, y solo si das permiso. Las letras ya vistas se guardan en
 `%LOCALAPPDATA%\VorzLetras\letras`.
+
+Para actualizarse consulta la página de este repositorio en GitHub y descarga de ahí el programa. Antes de instalarlo
+comprueba que el archivo coincide con la huella SHA-256 que publica GitHub. Si apagas la opción, no se conecta para eso.
 
 ## Manejarlo desde otro programa
 

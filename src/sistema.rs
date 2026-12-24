@@ -66,6 +66,16 @@ fn instalado() -> PathBuf {
     carpeta().join("vorzletras.exe")
 }
 
+/// Es la copia instalada, y no una descargada o recién compilada.
+pub fn es_la_instalada() -> bool {
+    matches!((yo().canonicalize(), instalado().canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Si no se pudo cambiar por otra versión, sigue la que había.
+pub fn reabrir() {
+    let _ = std::process::Command::new(instalado()).arg("--inicio").spawn();
+}
+
 fn aviso(texto: &str, estilo: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(None, &HSTRING::from(texto), &HSTRING::from(NOMBRE), estilo | MB_SETFOREGROUND) }
 }
@@ -74,7 +84,7 @@ fn aviso(texto: &str, estilo: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
 /// y abrirlo tal cual, sin instalar.
 pub fn ofrecer_instalar() -> bool {
     let (este, exe) = (yo(), instalado());
-    if cfg!(debug_assertions) || matches!((este.canonicalize(), exe.canonicalize()), (Ok(a), Ok(b)) if a == b) {
+    if cfg!(debug_assertions) || es_la_instalada() {
         return true;
     }
     let ya = exe.exists();
@@ -114,16 +124,24 @@ pub fn instalar() -> Result<(), String> {
     karaoke::cerrar();
     std::fs::create_dir_all(carpeta()).map_err(|e| e.to_string())?;
     if yo() != exe {
+        // Primero al lado y luego se cambia de golpe: si se corta la luz, no queda a medias.
+        let copia = exe.with_extension("nuevo");
+        std::fs::copy(yo(), &copia).map_err(|e| format!("copiar: {e}"))?;
         // Al cerrarse, Windows tarda un momento en soltar el archivo.
-        let mut r = Ok(0);
+        let mut r = Ok(());
         for _ in 0..20 {
-            r = std::fs::copy(yo(), &exe);
+            r = std::fs::rename(&copia, &exe);
             if r.is_ok() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(150));
+            // La barra puede haberlo reabierto mientras tanto.
+            karaoke::cerrar();
         }
-        r.map_err(|e| format!("copiar: {e}"))?;
+        if let Err(e) = r {
+            let _ = std::fs::remove_file(&copia);
+            return Err(format!("cambiar: {e}"));
+        }
     }
     crear_acceso(&exe).map_err(|e| format!("menú Inicio: {e}"))?;
     let registro = || -> std::io::Result<()> {

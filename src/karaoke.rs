@@ -5,6 +5,7 @@
 
 use crate::menu::{self, Nodo};
 use crate::musica::{self, Estado, Letra, Linea, Orden, Reproductor};
+use crate::nueva::Nueva;
 use crate::sistema::{self, Icono};
 use crate::{abrir, blanco, datos, estilo_de_sistema, hwnd, poner_estilo, velo, TENUE, TEXTO};
 use eframe::egui::{
@@ -52,6 +53,8 @@ struct Preferencias {
     auto: bool,
     /// Adelanto de la letra, en segundos.
     ajuste: f64,
+    /// El programa se pone al día solo.
+    actualizar: bool,
 }
 
 impl Default for Preferencias {
@@ -70,6 +73,7 @@ impl Default for Preferencias {
             letra: false,
             auto: true,
             ajuste: 0.0,
+            actualizar: true,
         }
     }
 }
@@ -171,6 +175,8 @@ pub enum Elegido {
     Minimizar,
     /// Que se abra al iniciar sesión, o que no.
     Arranque,
+    /// Que el programa se actualice solo, o que no.
+    Actualizar,
     CerrarSpotify,
     /// Apagarlo del todo; cerrarlo solo lo quita hasta que se vuelva a abrir Spotify.
     Desactivar,
@@ -649,6 +655,7 @@ struct Gesto {
 }
 
 struct Karaoke {
+    nueva: Nueva,
     pref: Preferencias,
     rep: Reproductor,
     demo: bool,
@@ -743,7 +750,9 @@ pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
                     c.request_repaint();
                 })
             });
+            let c = cc.egui_ctx.clone();
             Ok(Box::new(Karaoke {
+                nueva: Nueva::vigilar(pref.actualizar, demo, move || c.request_repaint()),
                 menu_pedido,
                 _icono: icono,
                 presencia: Presencia { forzado: ver, ..Default::default() },
@@ -910,6 +919,10 @@ impl Karaoke {
                 let _ = sistema::arrancar_con_windows(!sistema::arranca_con_windows());
                 return;
             }
+            Elegido::Actualizar => {
+                self.pref.actualizar = !self.pref.actualizar;
+                self.nueva.permitir(self.pref.actualizar);
+            }
             Elegido::Karaoke => self.pref.karaoke = !self.pref.karaoke,
             Elegido::Encima => {
                 self.pref.encima = !self.pref.encima;
@@ -950,6 +963,13 @@ impl Karaoke {
             }
         }
         self.guardar();
+    }
+
+    /// Nadie lo está tocando, así que se puede cerrar un momento para actualizarse.
+    fn sin_usar(&self) -> bool {
+        let m = cursor();
+        let encima = !self.oculta && self.caja.is_some_and(|c| m.0 >= c.x0 && m.0 <= c.x1 && m.1 >= c.y0 && m.1 <= c.y1);
+        !encima && self.gesto.is_none() && self.menu.is_none() && !pantalla_completa()
     }
 
     fn abrir_menu(&mut self, ctx: &Context) {
@@ -993,6 +1013,7 @@ impl Karaoke {
         }
         nodos.push(Nodo::Raya);
         nodos.push(m("Abrir al iniciar Windows", sistema::arranca_con_windows(), Elegido::Arranque));
+        nodos.push(m("Actualizar el programa solo", self.pref.actualizar, Elegido::Actualizar));
         nodos.push(Nodo::Raya);
         nodos.push(o(if self.visible { "Minimizar" } else { "Mostrar" }, Elegido::Minimizar));
         nodos.push(o("Cerrar hasta que abra Spotify", Elegido::Cerrar));
@@ -1504,6 +1525,9 @@ impl eframe::App for Karaoke {
         self.colocar(ctx, ppp);
         let e = self.rep.estado();
         self.aparecer(ctx, e.hay);
+        if self.nueva.hay() && self.sin_usar() {
+            self.nueva.poner();
+        }
         self.actualizar_portada(ctx, &e);
         if !self.asiaticas {
             let hay = es_asiatica(&e.pista.titulo)

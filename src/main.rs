@@ -7,6 +7,7 @@
 mod karaoke;
 mod menu;
 mod musica;
+mod nueva;
 mod sistema;
 
 use eframe::egui::{self, Color32, Context, CornerRadius, FontFamily, Stroke};
@@ -107,6 +108,7 @@ fn main() -> eframe::Result {
         "--instalar" => {
             if let Err(e) = sistema::instalar() {
                 let _ = std::fs::write(datos().join("error.txt"), e);
+                sistema::reabrir();
                 std::process::exit(1);
             }
         }
