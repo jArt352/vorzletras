@@ -1,6 +1,10 @@
-**VorzLetras** ahora **se actualiza solo**: mira si hay una versión nueva, comprueba el archivo y la instala cuando no lo estás tocando. Se apaga con clic derecho → **Actualizar el programa solo**.
+Novedades de **VorzLetras**:
 
-Desde la 0.1.0 hay que instalar esta a mano una vez. Las siguientes llegan solas.
+- **Escondido no ocupa casi nada:** si Spotify está cerrado, o lo escondes, pasa de unos 90 MB de memoria a unos 4. Vuelve solo, en menos de medio segundo.
+- **La letra en marcha gasta la mitad** de procesador.
+- **Te cuenta lo nuevo:** al actualizarse, un aviso de Windows dice qué ha cambiado.
+
+Desde la 0.2.0 llega sola. Desde la 0.1.0 hay que instalar esta a mano una vez.
 
 Para instalarlo o actualizarlo (tus ajustes se conservan):
 

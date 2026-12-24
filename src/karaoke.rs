@@ -3,6 +3,7 @@
 //! Se arrastra desde cualquier sitio, se agranda desde los bordes y se pega a los de la
 //! pantalla. Según el tamaño, cambia de formato.
 
+use crate::dormido::{self, Sigue};
 use crate::menu::{self, Nodo};
 use crate::musica::{self, Estado, Letra, Linea, Orden, Reproductor};
 use crate::nueva::Nueva;
@@ -13,13 +14,13 @@ use eframe::egui::{
     Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, Vec2,
 };
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const TITULO: &str = "VorzLetras · Reproductor"; // distinto del de una carpeta con ese nombre
+pub const TITULO: &str = "VorzLetras · Reproductor"; // distinto del de una carpeta con ese nombre
 const AIRE: f32 = 12.0; // margen transparente alrededor, para la sombra
 const RADIO: u8 = 18;
 const SEPARA: f32 = 8.0; // distancia al borde cuando se ancla
@@ -117,7 +118,7 @@ fn visible() -> bool {
 }
 
 /// Lo enseña o lo esconde. Es la misma señal que usa la Barra.
-fn senal() -> Option<windows::Win32::Foundation::HANDLE> {
+pub fn senal() -> Option<windows::Win32::Foundation::HANDLE> {
     use windows::Win32::System::Threading::CreateEventW;
     unsafe { CreateEventW(None, false, false, &HSTRING::from("Local\\VorzLetrasAlternar")).ok() }
 }
@@ -292,7 +293,7 @@ fn boton_pulsado() -> bool {
 }
 
 /// Un juego o un vídeo ocupa toda la pantalla: el reproductor no debe taparlo.
-fn pantalla_completa() -> bool {
+pub fn pantalla_completa() -> bool {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     unsafe {
         let h = GetForegroundWindow();
@@ -346,6 +347,16 @@ struct Ahora {
 }
 
 impl Presencia {
+    /// Para dársela al programa que sigue.
+    fn escrita(&self) -> String {
+        [self.minimizado, self.cerrado, self.ventana, self.forzado, self.abierto, self.delante].map(|b| if b { '1' } else { '0' }).iter().collect()
+    }
+
+    fn leida(t: &str) -> Self {
+        let b = |i: usize| t.as_bytes().get(i) == Some(&b'1');
+        Presencia { minimizado: b(0), cerrado: b(1), ventana: b(2), forzado: b(3), abierto: b(4), delante: b(5), ..Default::default() }
+    }
+
     fn cerrar(&mut self) {
         (self.minimizado, self.cerrado, self.forzado) = (true, true, false);
     }
@@ -687,16 +698,59 @@ struct Karaoke {
     /// Con la barra puesta hay dónde volver a sacarlo.
     /// La barra del Personalizador está puesta: tiene un botón para sacarlo.
     con_barra: bool,
+    entorno: Entorno,
+    /// Desde cuándo no se ve.
+    escondido: Instant,
+    pintado: Instant,
     menu_pedido: Arc<std::sync::atomic::AtomicBool>,
     _icono: Option<Icono>,
     salir: bool,
 }
 
+/// Se ha cerrado la ventana para seguir esperando sin ella, y cómo estaba.
+static A_DORMIR: Mutex<Option<String>> = Mutex::new(None);
+/// Escondido este rato, ya no merece la pena tener la ventana.
+const SUENO: Duration = Duration::from_secs(45);
+
+/// Espera sin ventana hasta que toque enseñarse.
+pub fn dormir(estado: &str) {
+    let pref = cargar();
+    let mut p = Presencia::leida(estado);
+    let mut oido = musica::Oido::nuevo();
+    let (mut hay, mut oido_en) = (false, None::<Instant>);
+    let mut frente = (0, None);
+    let mut spotify = (None, Instant::now() - Duration::from_secs(1));
+    dormido::dormir(pref.actualizar, move |alternar| {
+        if oido_en.is_none_or(|t| t.elapsed().as_millis() > if hay { 900 } else { 1500 }) {
+            (hay, oido_en) = (oido.hay(), Some(Instant::now()));
+        }
+        let delante = spotify_delante(&mut frente).unwrap_or(p.delante);
+        let ventana = !p.cerrado || spotify_abierta(&mut spotify);
+        let ver = p.decidir(Ahora { hay, delante, completa: pantalla_completa(), auto: pref.auto, alternar, ventana }, Instant::now());
+        let sigue = if ver {
+            Sigue::Despierta(format!("--despertar {}", p.escrita()))
+        } else {
+            // Con música puesta solo hay que ver cuándo se deja de mirar Spotify, y conviene no tardar.
+            Sigue::Durmiendo(Some(Duration::from_millis(if hay { 350 } else { 1500 })))
+        };
+        (sigue, format!("--menu {}", p.escrita()))
+    });
+}
+
+pub fn despertar(estado: &str, menu: bool) -> eframe::Result {
+    abrir_como(false, Presencia::leida(estado), menu)
+}
+
 /// `ver`: se enseña aunque Spotify esté cerrado o delante.
 pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
-    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-    let unico = unsafe { windows::Win32::System::Threading::CreateMutexW(None, true, &HSTRING::from("Local\\VorzLetrasUnico")) };
-    if ventana().is_some() || (unico.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS) {
+    abrir_como(demo, Presencia { forzado: ver, ..Default::default() }, false)
+}
+
+fn abrir_como(demo: bool, presencia: Presencia, menu: bool) -> eframe::Result {
+    if !dormido::turno(!demo) {
+        if presencia.forzado && !demo {
+            sacar();
+        }
         return Ok(());
     }
     let mut pref = cargar();
@@ -721,7 +775,7 @@ pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
             .with_resizable(false),
         ..Default::default()
     };
-    eframe::run_native(
+    let r = eframe::run_native(
         TITULO,
         opciones,
         Box::new(move |cc| {
@@ -742,7 +796,7 @@ pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
                     }
                 });
             }
-            let menu_pedido = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let menu_pedido = Arc::new(std::sync::atomic::AtomicBool::new(menu));
             let icono = (!demo).then(|| {
                 let (p, m, c) = (pedido.clone(), menu_pedido.clone(), cc.egui_ctx.clone());
                 Icono::poner(move |derecho| {
@@ -750,12 +804,18 @@ pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
                     c.request_repaint();
                 })
             });
-            let c = cc.egui_ctx.clone();
+            if let Some(i) = &icono {
+                i.novedades();
+            }
+            let (c, c2) = (cc.egui_ctx.clone(), cc.egui_ctx.clone());
             Ok(Box::new(Karaoke {
+                entorno: Entorno::vigilar(move || c2.request_repaint()),
+                escondido: Instant::now(),
+                pintado: Instant::now(),
                 nueva: Nueva::vigilar(pref.actualizar, demo, move || c.request_repaint()),
                 menu_pedido,
                 _icono: icono,
-                presencia: Presencia { forzado: ver, ..Default::default() },
+                presencia,
                 pedido,
                 frente: (0, None),
                 spotify: (None, Instant::now() - Duration::from_secs(1)),
@@ -784,7 +844,49 @@ pub fn abrir_ventana(demo: bool, ver: bool) -> eframe::Result {
                 salir: false,
             }))
         }),
-    )
+    );
+    if let Some(p) = A_DORMIR.lock().unwrap().take() {
+        dormido::relevo(&format!("--dormido {p}"));
+    }
+    r
+}
+
+/// Mira aparte qué ventana se está usando, si se mueve la Barra o si algo ocupa toda la pantalla, y solo
+/// entonces despierta al reproductor: redibujarlo por si acaso era buena parte de lo que gastaba.
+struct Entorno(Arc<Mutex<(f32, f32, Instant)>>);
+
+impl Entorno {
+    fn vigilar(avisar: impl Fn() + Send + 'static) -> Self {
+        // El centro del panel, y cuándo cambió algo por última vez.
+        let comun = Arc::new(Mutex::new((0.0, 0.0, Instant::now())));
+        let c = Arc::downgrade(&comun);
+        std::thread::spawn(move || {
+            let (mut antes, mut n) = ((0, false, None, false), 0u32);
+            loop {
+                let Some(c) = c.upgrade() else { return };
+                let (x, y, _) = *c.lock().unwrap();
+                let mut a = antes;
+                (a.0, a.1) = (unsafe { GetForegroundWindow().0 as isize }, pantalla_completa());
+                if n % 4 == 0 {
+                    (a.2, a.3) = (Some(area_en(x, y)), unsafe { FindWindowW(PCWSTR::null(), w!("Personalizador Dock")).is_ok() });
+                }
+                n = n.wrapping_add(1);
+                if a != antes {
+                    antes = a;
+                    c.lock().unwrap().2 = Instant::now();
+                    avisar();
+                }
+                drop(c);
+                std::thread::sleep(Duration::from_millis(120));
+            }
+        });
+        Entorno(comun)
+    }
+
+    /// Algo acaba de cambiar: conviene estar atento.
+    fn movido(&self) -> bool {
+        self.0.lock().unwrap().2.elapsed().as_millis() < 1500
+    }
 }
 
 impl Karaoke {
@@ -834,10 +936,15 @@ impl Karaoke {
                 self.gesto = None;
                 self.guardar();
             }
-        } else if self.revisado.elapsed().as_millis() > 400 {
+        } else if self.revisado.elapsed().as_millis() > 100 {
             self.revisado = Instant::now();
             if let Some(c) = self.caja {
-                let a = area_en((c.x0 + c.x1) / 2.0, (c.y0 + c.y1) / 2.0);
+                let (x, y) = ((c.x0 + c.x1) / 2.0, (c.y0 + c.y1) / 2.0);
+                {
+                    let mut e = self.entorno.0.lock().unwrap();
+                    (e.0, e.1) = (x, y);
+                }
+                let a = area_en(x, y);
                 if self.area != Some(a) {
                     self.area = Some(a);
                     self.caja = Some(recolocar(c, self.pref.ancla, a, SEPARA * ppp));
@@ -1181,7 +1288,10 @@ impl Karaoke {
             let dt = ctx.input(|i| i.stable_dt).min(0.05);
             self.sube += (meta - self.sube) * (1.0 - (-dt * 7.5).exp());
             if (meta - self.sube).abs() > 0.4 {
-                ctx.request_repaint();
+                // El último tramo casi no se mueve: le basta el ritmo de la letra.
+                if (meta - self.sube).abs() > 4.0 {
+                    ctx.request_repaint();
+                }
             } else {
                 self.sube = meta;
             }
@@ -1511,6 +1621,10 @@ impl eframe::App for Karaoke {
         if self.salir {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        // A 60 por segundo se ve fluido; al arrastrarlo, al doble para que no se quede atrás.
+        let ritmo = Duration::from_millis(if self.gesto.is_some() { 8 } else { 16 });
+        std::thread::sleep(ritmo.saturating_sub(self.pintado.elapsed()));
+        self.pintado = Instant::now();
         let ppp = ctx.pixels_per_point();
         if let Some(fin) = self.menu.as_mut().and_then(|m| m.elegida()) {
             self.menu = None;
@@ -1602,11 +1716,21 @@ impl eframe::App for Karaoke {
         // Con la letra corriendo, fluido; en pausa, casi sin gastar.
         let corre = e.hay && e.sonando && !self.oculta;
         let espera = match &e.letra {
-            _ if self.oculta => 180,
-            Letra::Sincronizada(_) if corre && self.pref.karaoke => 33,
-            _ if corre => 250,
-            _ => 200,
+            // Son 30 por segundo: egui resta a la espera lo que calcula que tarda en dibujar (1/60).
+            Letra::Sincronizada(_) if corre && self.pref.karaoke => 50,
+            // Spotify se acaba de abrir o cerrar, o se ha pasado a otra ventana.
+            _ if self.entorno.movido() || e.hay != self.presencia.abierto => 120,
+            Letra::Sincronizada(_) if corre => 250,
+            _ if corre => 500,
+            _ => 1000,
         };
+        if !self.oculta || self.menu.is_some() || self.demo {
+            self.escondido = Instant::now();
+        } else if self.escondido.elapsed() > SUENO && !self.salir {
+            *A_DORMIR.lock().unwrap() = Some(self.presencia.escrita());
+            self.salir = true;
+            ctx.request_repaint();
+        }
         ctx.request_repaint_after(Duration::from_millis(espera));
     }
 }
@@ -1614,6 +1738,14 @@ impl eframe::App for Karaoke {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_presencia_pasa_de_un_programa_a_otro() {
+        let p = Presencia { minimizado: true, abierto: true, delante: true, ..Default::default() };
+        let q = Presencia::leida(&p.escrita());
+        assert_eq!((q.minimizado, q.cerrado, q.ventana, q.forzado, q.abierto, q.delante), (true, false, false, false, true, true));
+        assert!(!Presencia::leida("").abierto && !Presencia::leida("x").minimizado);
+    }
 
     const A: Caja = Caja { x0: 84.0, y0: 0.0, x1: 1920.0, y1: 1080.0 };
     fn caja(x: f32, y: f32) -> Caja {

@@ -4,6 +4,7 @@
 //! Sin argumentos lo abre (o lo saca, si estaba escondido). Otros programas pueden manejarlo con
 //! los argumentos de `main` y con lo que publica en `ajustes.json`; está explicado en el README.
 
+mod dormido;
 mod karaoke;
 mod menu;
 mod musica;
@@ -94,14 +95,23 @@ fn poner_estilo(ctx: &Context) {
     ctx.set_visuals(v);
 }
 
+/// Cómo estaba, de una a otra.
+fn resto() -> String {
+    std::env::args().nth(2).unwrap_or_default()
+}
+
 fn main() -> eframe::Result {
     match std::env::args().nth(1).unwrap_or_default().as_str() {
         // Al iniciar sesión, o si se cerró por un error: solo si está activado, y sin forzar.
         "--inicio" => {
             if karaoke::activo() {
-                return karaoke::abrir_ventana(false, false);
+                karaoke::dormir("");
             }
         }
+        // Se pasan el relevo entre ellas: con ventana, o esperando sin ella.
+        "--despertar" => return karaoke::despertar(&resto(), false),
+        "--menu" => return karaoke::despertar(&resto(), true),
+        "--dormido" => karaoke::dormir(&resto()),
         "--desactivar" => karaoke::desactivar(),
         "--cerrar" => karaoke::cerrar(),
         "--demo" => return karaoke::abrir_ventana(true, true),

@@ -85,6 +85,21 @@ fn carpeta() -> PathBuf {
     datos().join("actualizar")
 }
 
+/// Cuándo se miró por última vez: el programa se abre y se cierra a menudo, y no hay que preguntar cada vez.
+fn buscado() -> PathBuf {
+    datos().join("buscado.txt")
+}
+
+fn segundos() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Cuánto falta para volver a mirar, al abrirse.
+fn primera(ultima: Option<u64>, ya: u64) -> Duration {
+    let pasado = ultima.and_then(|u| ya.checked_sub(u)).map_or(CADA, Duration::from_secs);
+    CADA.saturating_sub(pasado).max(AL_ABRIR)
+}
+
 fn intentos_de(v: &str) -> u32 {
     let t = std::fs::read_to_string(datos().join("actualizar.txt")).unwrap_or_default();
     t.split_once(' ').filter(|x| x.0 == v).and_then(|x| x.1.trim().parse().ok()).unwrap_or(0)
@@ -146,21 +161,32 @@ impl Nueva {
 }
 
 fn hilo(lista: Arc<Mutex<Option<(String, PathBuf)>>>, permitida: Arc<AtomicBool>, rx: Receiver<()>, avisar: impl Fn()) {
-    let (mut espera, mut limpia, mut fallos) = (AL_ABRIR, false, 0);
+    let (mut limpia, mut fallos) = (false, 0);
+    let mut espera = AL_ABRIR;
+    // Con una versión recién puesta aún no se ha mirado.
+    let ultima = std::fs::read_to_string(buscado()).ok().and_then(|t| t.trim().parse().ok());
+    let mut falta = primera(ultima, segundos()).saturating_sub(AL_ABRIR);
     loop {
-        if let Err(RecvTimeoutError::Disconnected) = rx.recv_timeout(espera) {
-            return;
+        match rx.recv_timeout(espera) {
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(()) => falta = Duration::ZERO,
         }
         if !limpia {
             limpia = true;
             // Lo que quedara de la vez anterior.
             let _ = std::fs::remove_dir_all(carpeta());
         }
+        if !falta.is_zero() {
+            espera = std::mem::take(&mut falta);
+            continue;
+        }
         espera = CADA;
         if permitida.load(Ordering::Relaxed) && lista.lock().unwrap().is_none() {
             match buscar() {
                 Ok(n) => {
                     fallos = 0;
+                    let _ = std::fs::write(buscado(), segundos().to_string());
                     if n.is_some() {
                         *lista.lock().unwrap() = n;
                         avisar();
@@ -204,6 +230,15 @@ mod pruebas {
         let mut b = v.clone();
         b["prerelease"] = true.into();
         assert_eq!((mas_nueva(&b, "0.3.0"), mas_nueva(&Value::Null, "0.3.0")), (None, None));
+    }
+
+    #[test]
+    fn al_abrirse_no_pregunta_cada_vez() {
+        let ya = 1_000_000;
+        assert_eq!((primera(None, ya), primera(Some(ya - 7 * 3600), ya)), (AL_ABRIR, AL_ABRIR));
+        assert_eq!(primera(Some(ya - 3600), ya).as_secs(), 5 * 3600);
+        // Con el reloj cambiado hacia atrás, como si no se supiera.
+        assert_eq!(primera(Some(ya + 50), ya), AL_ABRIR);
     }
 
     #[test]

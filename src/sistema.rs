@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use windows::core::{w, Interface, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW};
+use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 use winreg::RegKey;
@@ -49,7 +49,7 @@ fn acceso() -> PathBuf {
 
 fn crear_acceso(exe: &std::path::Path) -> windows::core::Result<()> {
     use windows::Win32::System::Com::*;
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::*;
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let sl: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -82,6 +82,11 @@ fn aviso(texto: &str, estilo: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
 
 /// Doble clic en una copia que no es la instalada: ofrece instalarla. Devuelve si hay que seguir
 /// y abrirlo tal cual, sin instalar.
+/// Está mientras no se haya contado lo nuevo de esta versión.
+fn recien() -> PathBuf {
+    crate::datos().join("recien.txt")
+}
+
 pub fn ofrecer_instalar() -> bool {
     let (este, exe) = (yo(), instalado());
     if cfg!(debug_assertions) || es_la_instalada() {
@@ -151,6 +156,9 @@ pub fn instalar() -> Result<(), String> {
             raiz.create_subkey(RUN)?.0.set_value(NOMBRE, &format!("\"{}\" --inicio", exe.display()))?;
         }
         let (k, _) = raiz.create_subkey(QUITAR)?;
+        if k.get_value::<String, _>("DisplayVersion").is_ok_and(|v| v != env!("CARGO_PKG_VERSION")) {
+            let _ = std::fs::write(recien(), "");
+        }
         k.set_value("DisplayName", &NOMBRE)?;
         k.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"))?;
         k.set_value("DisplayIcon", &format!("{},0", exe.display()))?;
@@ -191,6 +199,9 @@ pub fn desinstalar() {
 // ---------------------------------------------------------------- icono junto al reloj
 
 const AVISO: u32 = WM_APP + 1;
+/// Qué trae esta versión, en una o dos frases (Windows corta a los 255).
+const NOVEDADES: &str = "Con Spotify cerrado ya no ocupa casi nada, y con la música en marcha gasta menos. Y desde ahora te avisa de lo nuevo cada vez que se actualiza.";
+const PAGINA: PCWSTR = w!("https://github.com/jArt352/vorzletras/releases/latest");
 static EXPLORADOR: AtomicU32 = AtomicU32::new(0);
 static PULSADO: OnceLock<Box<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
 
@@ -221,6 +232,9 @@ unsafe extern "system" fn atender(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LR
     match m {
         AVISO => {
             let boton = lp.0 as u32 & 0xFFFF;
+            if boton == NIN_BALLOONUSERCLICK {
+                let _ = ShellExecuteW(None, w!("open"), PAGINA, None, None, SW_SHOWNORMAL);
+            }
             if let (WM_LBUTTONUP | WM_RBUTTONUP, Some(f)) = (boton, PULSADO.get()) {
                 f(boton == WM_RBUTTONUP);
             }
@@ -260,6 +274,29 @@ impl Icono {
         });
         let h = rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap_or(0);
         Icono(puesto, h)
+    }
+
+    /// Si se acaba de actualizar, un aviso de Windows lo cuenta. Al pulsarlo se abre la página de la
+    /// versión. Solo sale una vez.
+    pub fn novedades(&self) {
+        if !self.0.load(Ordering::Relaxed) || !es_la_instalada() || std::fs::remove_file(recien()).is_err() {
+            return;
+        }
+        let mut d = datos_icono(crate::hwnd(self.1));
+        d.uFlags = NIF_INFO | NIF_ICON;
+        d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+        let titulo = format!("{NOMBRE} se ha actualizado a la {}", env!("CARGO_PKG_VERSION"));
+        d.szInfoTitle.iter_mut().take(63).zip(titulo.encode_utf16()).for_each(|(a, b)| *a = b);
+        d.szInfo.iter_mut().take(255).zip(NOVEDADES.encode_utf16()).for_each(|(a, b)| *a = b);
+        unsafe {
+            if let Ok(m) = GetModuleHandleW(None) {
+                let l = GetSystemMetrics(SM_CXICON);
+                if let Ok(i) = LoadImageW(Some(m.into()), PCWSTR(1 as *const u16), IMAGE_ICON, l, l, LR_SHARED) {
+                    d.hBalloonIcon = HICON(i.0);
+                }
+            }
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
+        }
     }
 }
 

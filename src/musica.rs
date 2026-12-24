@@ -157,6 +157,26 @@ fn sesion(g: &Gestor) -> Option<Sesion> {
         .find(|s| s.SourceAppUserModelId().is_ok_and(|a| a.to_string().to_lowercase().contains("spotify")))
 }
 
+/// Hay algo puesto en Spotify. Para cuando no hay ventana y no hace falta saber nada más.
+pub struct Oido(Option<Gestor>);
+
+impl Oido {
+    pub fn nuevo() -> Self {
+        unsafe {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        Oido(None)
+    }
+
+    pub fn hay(&mut self) -> bool {
+        if self.0.is_none() {
+            self.0 = Gestor::RequestAsync().ok().and_then(|o| o.get().ok());
+        }
+        self.0.as_ref().and_then(sesion).is_some()
+    }
+}
+
 /// El título de la ventana de Spotify («Artista - Canción»), que nunca llega tarde.
 fn titulo_ventana(h: &mut Option<isize>, mirado: &mut Instant) -> String {
     use windows::core::BOOL;
@@ -289,11 +309,22 @@ fn hilo(estado: Arc<Mutex<Estado>>, rx: Receiver<Orden>, permiso: Arc<AtomicBool
     let mut testigo = Testigo::default();
     let mut dicho = String::new(); // último título de la ventana
     let mut quieto_hasta = Instant::now(); // tras una orden propia, no hacer caso al dato viejo
+    let mut leido = Instant::now() - Duration::from_secs(5);
     loop {
         let orden = rx.recv_timeout(Duration::from_millis(if Instant::now() < agil { 45 } else { 200 }));
         if matches!(orden, Err(std::sync::mpsc::RecvTimeoutError::Disconnected)) {
             return;
         }
+        // Preguntarle a Windows por la canción es lo caro. El título de la ventana de Spotify delata
+        // al momento cualquier cambio; si no lo hay, basta con repasarlo de vez en cuando.
+        if orden.is_err() && Instant::now() >= agil {
+            let sonando = estado.lock().unwrap_or_else(|e| e.into_inner()).sonando;
+            let repaso = if sonando { 500 } else { 1000 };
+            if titulo_ventana(&mut ventana, &mut mirado) == dicho && leido.elapsed().as_millis() < repaso {
+                continue;
+            }
+        }
+        leido = Instant::now();
         if gestor.is_none() {
             gestor = Gestor::RequestAsync().ok().and_then(|o| o.get().ok());
         }

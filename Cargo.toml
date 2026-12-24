@@ -1,6 +1,6 @@
 [package]
 name = "vorzletras"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Reproductor flotante para Windows con la letra en modo karaoke, compatible con Spotify."
 license = "MIT"

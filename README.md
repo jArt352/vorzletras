@@ -6,7 +6,8 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 - Se arrastra, se agranda desde los bordes y se queda pegado a los de la pantalla.
 - Se esconde mientras usas Spotify o hay algo a pantalla completa, y vuelve solo.
 - Si la letra es de otra versión de la canción, no la muestra.
-- Se actualiza solo cuando sale una versión nueva. Se puede apagar en el menú.
+- Escondido, o con Spotify cerrado, casi no ocupa memoria.
+- Se actualiza solo cuando sale una versión nueva y te cuenta lo que trae. Se puede apagar en el menú.
 - Tiene un icono junto al reloj para mostrarlo, esconderlo o cambiar sus opciones.
 
 <img src="docs/img/reproductor.png" alt="Reproductor flotante con la letra en modo karaoke" width="380">
