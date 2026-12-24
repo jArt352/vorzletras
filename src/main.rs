@@ -10,6 +10,7 @@ mod menu;
 mod musica;
 mod nueva;
 mod sistema;
+mod tono;
 
 use eframe::egui::{self, Color32, Context, CornerRadius, FontFamily, Stroke};
 use std::path::PathBuf;
@@ -85,9 +86,22 @@ fn poner_estilo(ctx: &Context) {
         }
         ctx.set_fonts(f);
     }
+    colores(ctx);
+}
+
+/// El color del kit, y al día si cambia el fondo de pantalla.
+fn seguir_fondo(ctx: &Context) {
+    let c = ctx.clone();
+    tono::vigilar(move || {
+        colores(&c);
+        c.request_repaint();
+    });
+}
+
+fn colores(ctx: &Context) {
     let mut v = egui::Visuals::dark();
-    v.window_fill = CRISTAL;
-    v.panel_fill = CRISTAL;
+    v.window_fill = tono::oscuro(CRISTAL);
+    v.panel_fill = tono::oscuro(CRISTAL);
     v.window_stroke = Stroke::new(1.0f32, blanco(28));
     v.window_corner_radius = CornerRadius::same(12);
     v.menu_corner_radius = CornerRadius::same(12);
@@ -112,6 +126,7 @@ fn main() -> eframe::Result {
         "--despertar" => return karaoke::despertar(&resto(), false),
         "--menu" => return karaoke::despertar(&resto(), true),
         "--dormido" => karaoke::dormir(&resto()),
+        "--tono" => tono::mirar(),
         "--desactivar" => karaoke::desactivar(),
         "--cerrar" => karaoke::cerrar(),
         "--demo" => return karaoke::abrir_ventana(true, true),

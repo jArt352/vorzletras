@@ -1,9 +1,7 @@
 Novedades de **VorzLetras**:
 
-- **Ocupa mucha menos memoria:** a la vista, de unos 95 MB a unos 9. Ahora se dibuja solo, sin cargar el controlador de la gráfica, y se ve igual.
-- **Escondido no ocupa casi nada:** si Spotify está cerrado, o lo escondes, se queda en unos 3 MB. Vuelve solo, en menos de medio segundo.
-- **La letra en marcha gasta la mitad** de procesador.
-- **Te cuenta lo nuevo:** al actualizarse, un aviso de Windows dice qué ha cambiado.
+- **Los colores de tu fondo de pantalla:** la barra de la canción y el panel toman su color, y cambian solos si cambias de fondo. La Barra Personalizador y VorzTokens usan el mismo. Con portada, el fondo del panel sigue siendo la portada.
+- Se apaga con clic derecho → **Colores del fondo de pantalla**, para los tres programas a la vez.
 
 Desde la 0.2.0 llega sola. Desde la 0.1.0 hay que instalar esta a mano una vez.
 

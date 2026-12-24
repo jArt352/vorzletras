@@ -187,6 +187,7 @@ pub fn desinstalar() {
         let _ = k.delete_value(NOMBRE);
     }
     let _ = raiz.delete_subkey_all(QUITAR);
+    crate::tono::olvidar();
     let _ = std::fs::remove_file(acceso());
     let exe = instalado();
     if exe.exists() {
@@ -201,7 +202,7 @@ pub fn desinstalar() {
 
 const AVISO: u32 = WM_APP + 1;
 /// Qué trae esta versión, en una o dos frases (Windows corta a los 255).
-const NOVEDADES: &str = "Con Spotify cerrado ya no ocupa casi nada, y con la música en marcha gasta menos. Y desde ahora te avisa de lo nuevo cada vez que se actualiza.";
+const NOVEDADES: &str = "Toma los colores de tu fondo de pantalla, los mismos que la Barra y VorzTokens. Se puede apagar en el menú.";
 const PAGINA: PCWSTR = w!("https://github.com/jArt352/vorzletras/releases/latest");
 static EXPLORADOR: AtomicU32 = AtomicU32::new(0);
 static PULSADO: OnceLock<Box<dyn Fn(bool) + Send + Sync>> = OnceLock::new();

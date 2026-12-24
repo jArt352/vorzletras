@@ -6,6 +6,7 @@ Un reproductor flotante para Windows con la letra en modo karaoke, compatible co
 - Se arrastra, se agranda desde los bordes y se queda pegado a los de la pantalla.
 - Se esconde mientras usas Spotify o hay algo a pantalla completa, y vuelve solo.
 - Si la letra es de otra versión de la canción, no la muestra.
+- Toma el color de tu fondo de pantalla, el mismo que la [Barra](https://github.com/jArt352/barra-personalizador) y [VorzTokens](https://github.com/jArt352/vorztokens). Se apaga en el menú.
 - Ligero: unos 9 MB de memoria a la vista, y unos 3 escondido o con Spotify cerrado.
 - Se actualiza solo cuando sale una versión nueva y te cuenta lo que trae. Se puede apagar en el menú.
 - Tiene un icono junto al reloj para mostrarlo, esconderlo o cambiar sus opciones.

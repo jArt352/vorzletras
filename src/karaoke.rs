@@ -8,7 +8,7 @@ use crate::menu::{self, Nodo};
 use crate::musica::{self, Estado, Letra, Linea, Orden, Reproductor};
 use crate::nueva::Nueva;
 use crate::sistema::{self, Icono};
-use crate::{abrir, blanco, datos, estilo_de_sistema, hwnd, poner_estilo, velo, TENUE, TEXTO};
+use crate::{abrir, blanco, datos, estilo_de_sistema, hwnd, poner_estilo, seguir_fondo, tono, velo, CRISTAL, TENUE, TEXTO};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, Context, CornerRadius, CursorIcon, FontFamily, FontId, Galley, Id, Painter,
     Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, Vec2,
@@ -178,6 +178,8 @@ pub enum Elegido {
     Arranque,
     /// Que el programa se actualice solo, o que no.
     Actualizar,
+    /// Los del fondo de pantalla, en todo el kit.
+    Colores,
     CerrarSpotify,
     /// Apagarlo del todo; cerrarlo solo lo quita hasta que se vuelva a abrir Spotify.
     Desactivar,
@@ -780,6 +782,7 @@ fn abrir_como(demo: bool, presencia: Presencia, menu: bool) -> eframe::Result {
         opciones,
         Box::new(move |cc| {
             cc.egui_ctx.set_theme(egui::Theme::Dark);
+            seguir_fondo(&cc.egui_ctx);
             poner_estilo(&cc.egui_ctx);
             poner_letras(&cc.egui_ctx, false);
             // Es un reproductor: el texto no se selecciona.
@@ -1030,6 +1033,7 @@ impl Karaoke {
                 self.pref.actualizar = !self.pref.actualizar;
                 self.nueva.permitir(self.pref.actualizar);
             }
+            Elegido::Colores => tono::poner(!tono::activo()),
             Elegido::Karaoke => self.pref.karaoke = !self.pref.karaoke,
             Elegido::Encima => {
                 self.pref.encima = !self.pref.encima;
@@ -1120,6 +1124,7 @@ impl Karaoke {
         }
         nodos.push(Nodo::Raya);
         nodos.push(m("Abrir al iniciar Windows", sistema::arranca_con_windows(), Elegido::Arranque));
+        nodos.push(m("Colores del fondo de pantalla", tono::activo(), Elegido::Colores));
         nodos.push(m("Actualizar el programa solo", self.pref.actualizar, Elegido::Actualizar));
         nodos.push(Nodo::Raya);
         nodos.push(o(if self.visible { "Minimizar" } else { "Mostrar" }, Elegido::Minimizar));
@@ -1151,7 +1156,7 @@ impl Karaoke {
     fn fondo(&mut self, ctx: &Context, p: &Painter, r: Rect) {
         let rad = CornerRadius::same(RADIO);
         p.add(egui::Shadow { offset: [0, 3], blur: 14, spread: 0, color: Color32::from_black_alpha(120) }.as_shape(r, rad));
-        p.rect_filled(r, rad, Color32::from_rgb(20, 22, 28));
+        p.rect_filled(r, rad, tono::oscuro(CRISTAL));
         // La portada desenfocada llena el panel sin deformarse.
         let (w, h) = (r.width(), r.height());
         let uv = if w > h { vec2(1.0, h / w) } else { vec2(w / h, 1.0) } * 0.86;
@@ -1236,7 +1241,7 @@ impl Karaoke {
         p.rect_filled(pista, CornerRadius::same(3), velo(56));
         // De medio en medio punto: no se nota, y evita redibujarla treinta veces por segundo.
         let x = ((pista.left() + pista.width() * f) * 2.0).round() / 2.0;
-        p.rect_filled(Rect::from_min_max(pista.min, pos2(x, pista.bottom())), CornerRadius::same(3), Color32::from_rgb(240, 242, 248));
+        p.rect_filled(Rect::from_min_max(pista.min, pos2(x, pista.bottom())), CornerRadius::same(3), tono::acento());
         p.circle_filled(pos2(x, pista.center().y), 6.0 * t, Color32::WHITE);
     }
 
