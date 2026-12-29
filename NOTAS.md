@@ -1,5 +1,9 @@
 Novedades de **VorzLetras**:
 
+- **Encuentra más letras:** ya salen las de canciones que Spotify recorta al mezclarlas, las que están con el artista escrito de otra forma y las que en lrclib.net tienen delante una entrada mal hecha.
+
+Desde la 0.4.0:
+
 - **Los colores de tu fondo de pantalla:** la barra de la canción y el panel toman su color, y cambian solos si cambias de fondo. La Barra Personalizador y VorzTokens usan el mismo. Con portada, el fondo del panel sigue siendo la portada.
 - Se apaga con clic derecho → **Colores del fondo de pantalla**, para los tres programas a la vez.
 

@@ -16,7 +16,7 @@ use windows::Media::Control::{
 use windows::Storage::Streams::DataReader;
 use windows::Web::Http::HttpClient;
 
-#[derive(Default, PartialEq, Debug)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub struct Pista {
     pub titulo: String,
     pub artista: String,
@@ -514,10 +514,16 @@ fn no_es_cancion(p: &Pista) -> bool {
 }
 
 /// ¿Es la letra de otra versión? Con las transiciones del DJ, Spotify acorta las canciones (hasta
-/// medio minuto), pero nunca las alarga: si dura más que la de la letra, no es la misma.
-fn otra_version(dura: f64, v: &serde_json::Value) -> bool {
+/// medio minuto, a veces más), pero nunca las alarga: si dura más que la de la letra, no es la misma. Si la letra es
+/// del mismo disco, es la misma grabación y se admite un recorte mayor.
+fn otra_version(dura: f64, album: &str, v: &serde_json::Value) -> bool {
     let suya = v["duration"].as_f64().unwrap_or(0.0);
-    dura >= 1.0 && suya >= 1.0 && (dura > suya + 4.0 || dura < suya - 45.0)
+    let recorte = if mismo_disco(album, v) { (suya * 0.4).max(45.0) } else { 45.0 };
+    dura >= 1.0 && suya >= 1.0 && (dura > suya + 4.0 || dura < suya - recorte)
+}
+
+fn mismo_disco(album: &str, v: &serde_json::Value) -> bool {
+    !album.is_empty() && v["albumName"].as_str().is_some_and(|a| a.trim().to_lowercase() == album.trim().to_lowercase())
 }
 
 /// Busca la letra de una canción, comprueba que sea de esa versión y la pone.
@@ -539,10 +545,12 @@ fn obtener(estado: &Mutex<Estado>, sin_letra: &Mutex<HashMap<String, Letra>>, ct
         return poner(Letra::OtraVersion);
     }
     let con_dura = |d: f64| format!("{k}\u{1}{}", d.round());
-    let v = match letra_guardada(&con_dura(pista.duracion)).or_else(|| letra_guardada(k)) {
+    // Las que se guardaron sin el disco no bastan para saber si es la misma recortada: se piden otra vez.
+    let sirve = |v: &serde_json::Value| v["albumName"].is_string() || !otra_version(pista.duracion, "", v);
+    let v = match letra_guardada(&con_dura(pista.duracion)).or_else(|| letra_guardada(k).filter(sirve)) {
         Some(v) => v,
         None => match buscar(pista, |v| {
-            if sigue().is_some_and(|s| !otra_version(s.0, v)) {
+            if sigue().is_some_and(|s| !otra_version(s.0, &s.1, v)) {
                 if let Some(l) = de_json(v) {
                     poner(l);
                 }
@@ -564,7 +572,7 @@ fn obtener(estado: &Mutex<Estado>, sin_letra: &Mutex<HashMap<String, Letra>>, ct
         },
     };
     let letra = de_json(&v).unwrap_or(Letra::NoHay);
-    let puesta = sigue().is_some_and(|s| !otra_version(s.0, &v));
+    let puesta = sigue().is_some_and(|s| !otra_version(s.0, &s.1, &v));
     if puesta {
         poner(letra.clone());
     }
@@ -574,19 +582,20 @@ fn obtener(estado: &Mutex<Estado>, sin_letra: &Mutex<HashMap<String, Letra>>, ct
     if descartada(k, &album) {
         return poner(Letra::OtraVersion);
     }
-    if !otra_version(dura, &v) {
+    if !otra_version(dura, &album, &v) {
         if !puesta {
             poner(letra);
         }
         return;
     }
-    poner(Letra::OtraVersion);
-    if let Some(v) = buscar_por_duracion(pista, dura) {
-        guardar_letra(&con_dura(dura), &v);
-        if let Some(l) = de_json(&v) {
-            poner(l);
-        }
+    if puesta {
+        poner(Letra::OtraVersion); // que no siga a la vista la que no es
     }
+    let v = buscar_por_duracion(&Pista { album, ..pista.clone() }, dura);
+    if let Some(v) = &v {
+        guardar_letra(&con_dura(dura), v);
+    }
+    poner(v.as_ref().and_then(de_json).unwrap_or(Letra::OtraVersion));
 }
 
 /// ¿Hay que pedir la letra? Nunca se queda buscando para siempre: si no llega, se insiste.
@@ -621,6 +630,29 @@ fn limpio(t: &str) -> String {
     }
     let s = s.split(" - ").next().unwrap_or("").trim().to_string();
     if s.is_empty() { t.trim().to_string() } else { s }
+}
+
+/// Solo letras y números, en minúsculas y sin acentos: para comparar nombres escritos de varias formas.
+fn llano(t: &str) -> String {
+    let sin = |c| match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c => c,
+    };
+    t.to_lowercase().chars().filter(|c| c.is_alphanumeric()).map(sin).collect()
+}
+
+/// El mismo título y el mismo artista, aunque alguno lleve algo añadido («Los Tal» y «Tal», «Tal y Cual»).
+fn misma_cancion(titulo: &str, artista: &str, v: &serde_json::Value) -> bool {
+    let (t, a) = (llano(&limpio(titulo)), llano(artista));
+    let de = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let (st, sa) = (llano(&limpio(&de("trackName"))), llano(&de("artistName")));
+    !t.is_empty() && t == st && a.chars().count().min(sa.chars().count()) >= 3 && (a.contains(&sa) || sa.contains(&a))
 }
 
 /// Palabras que dicen que es otra versión, con otros tiempos: «(Live)», « - Remix»… Solo cuentan en
@@ -715,7 +747,7 @@ fn guardar_letra(clave: &str, v: &serde_json::Value) {
     for (_, p) in viejas.iter().take(viejas.len().saturating_sub(400)) {
         let _ = std::fs::remove_file(p);
     }
-    let v = serde_json::json!({ "duration": v["duration"], "instrumental": v["instrumental"], "syncedLyrics": v["syncedLyrics"], "plainLyrics": v["plainLyrics"] });
+    let v = serde_json::json!({ "duration": v["duration"], "albumName": v["albumName"], "instrumental": v["instrumental"], "syncedLyrics": v["syncedLyrics"], "plainLyrics": v["plainLyrics"] });
     let _ = std::fs::write(f, v.to_string());
 }
 
@@ -794,6 +826,17 @@ fn buscar(p: &Pista, mientras: impl Fn(&serde_json::Value)) -> Result<Option<ser
             Ok(_) => {}
             Err(()) => fallo = true,
         }
+        // Puede estar con el artista escrito de otra forma: se busca solo el título y se comprueba aquí.
+        if mejor.is_none() && !fallo {
+            match pedir(&format!("search?track_name={}", codificar(&limpio(&titulo)))) {
+                Ok(Some(serde_json::Value::Array(v))) => {
+                    let valen: Vec<_> = v.iter().filter(|x| es_esta(x) && de_json(x).is_some() && misma_cancion(&titulo, &artista, x)).collect();
+                    mejor = valen.iter().find(|x| completa(x)).or(valen.first()).map(|x| (*x).clone());
+                }
+                Ok(_) => {}
+                Err(()) => fallo = true,
+            }
+        }
     }
     // Si algo falló no se puede asegurar que no la tengan.
     if mejor.is_none() && fallo { Err(()) } else { Ok(mejor) }
@@ -802,9 +845,19 @@ fn buscar(p: &Pista, mientras: impl Fn(&serde_json::Value)) -> Result<Option<ser
 /// La letra sincronizada de la versión que dura lo que esta.
 fn buscar_por_duracion(p: &Pista, dura: f64) -> Option<serde_json::Value> {
     let r = pedir(&format!("search?track_name={}&artist_name={}", codificar(&limpio(&p.titulo)), codificar(primero(&p.artista)))).ok()??;
+    la_mas_parecida(r.as_array()?, p, dura).cloned()
+}
+
+/// La que dura casi lo mismo, sin contar remixes ni directos. Si no hay, la del mismo disco: será esta, recortada.
+fn la_mas_parecida<'a>(v: &'a [serde_json::Value], p: &Pista, dura: f64) -> Option<&'a serde_json::Value> {
+    let marcas = version(&p.titulo);
+    let de = |x: &serde_json::Value, k: &str| version(x[k].as_str().unwrap_or(""));
+    let es_esta = |x: &serde_json::Value| de(x, "trackName") == marcas && (mismo_disco(&p.album, x) || de(x, "albumName").iter().all(|m| marcas.contains(m)));
     let lejos = |x: &serde_json::Value| (x["duration"].as_f64().unwrap_or(0.0) - dura).abs();
-    let v = r.as_array()?.iter().filter(|x| completa(x) && lejos(x) <= 2.0).min_by(|a, b| lejos(a).total_cmp(&lejos(b)))?;
-    Some(v.clone())
+    let vale = |x: &serde_json::Value| lejos(x) <= 4.0 || (mismo_disco(&p.album, x) && !otra_version(dura, &p.album, x));
+    v.iter()
+        .filter(|x| completa(x) && x["duration"].as_f64().is_some_and(|d| d >= 1.0) && es_esta(x) && vale(x))
+        .min_by(|a, b| lejos(a).total_cmp(&lejos(b)))
 }
 
 /// «mm:ss.cc» en segundos.
@@ -979,11 +1032,40 @@ mod pruebas {
             assert!(version(t).is_empty(), "{t}");
         }
         let v = |d: f64| serde_json::json!({ "duration": d });
-        assert!(otra_version(250.4, &v(227.0))); // remix más largo
-        assert!(!otra_version(259.7, &v(290.0))); // recortada por el DJ
-        assert!(!otra_version(206.0, &v(218.0)) && !otra_version(228.0, &v(227.0)));
-        assert!(!otra_version(0.0, &v(227.0))); // aún no se sabe
-        assert!(otra_version(150.0, &v(227.0)));
+        assert!(otra_version(250.4, "", &v(227.0))); // remix más largo
+        assert!(!otra_version(259.7, "", &v(290.0))); // recortada por el DJ
+        assert!(!otra_version(206.0, "", &v(218.0)) && !otra_version(228.0, "", &v(227.0)));
+        assert!(!otra_version(0.0, "", &v(227.0))); // aún no se sabe
+        assert!(otra_version(150.0, "", &v(227.0)));
+        // Muy recortada: vale si es del mismo disco, no si es de otro.
+        let v = serde_json::json!({ "duration": 288.0, "albumName": "El Disco" });
+        assert!(!otra_version(242.2, "el disco", &v) && otra_version(242.2, "Otro", &v) && otra_version(242.2, "", &v));
+        assert!(otra_version(150.0, "El Disco", &v) && otra_version(300.0, "El Disco", &v));
+    }
+
+    #[test]
+    fn elige_la_que_dura_lo_mismo() {
+        let v = |d: f64, disco: &str| serde_json::json!({ "trackName": "Tema", "albumName": disco, "duration": d, "syncedLyrics": "[00:01.00]a" });
+        let p = Pista { titulo: "Tema".into(), artista: "a".into(), album: "El Disco".into(), duracion: 190.75 };
+        let cual = |v: &[serde_json::Value], d: f64| la_mas_parecida(v, &p, d).map(|x| x["duration"].as_f64().unwrap());
+        // Una entrada mal hecha, un remix y la del vídeo, más larga.
+        let hay = [v(90.0, "El Disco"), v(191.0, "Tema (Tal remix)"), v(217.0, "El Disco"), v(194.0, "el disco"), v(193.0, "Tema")];
+        assert_eq!(cual(&hay, 190.75), Some(193.0));
+        assert_eq!(cual(&hay[..3], 190.75), Some(217.0));
+        assert_eq!(cual(&hay[..2], 190.75), None);
+        // Recortada: solo vale la del mismo disco, aunque otra se acerque algo más.
+        assert_eq!(cual(&[v(180.0, "Otro"), v(200.0, "El Disco")], 170.0), Some(200.0));
+        assert_eq!(cual(&[v(180.0, "Otro")], 170.0), None);
+        assert_eq!(cual(&hay, 250.0), None);
+    }
+
+    #[test]
+    fn reconoce_la_cancion_escrita_de_otra_forma() {
+        let v = |t: &str, a: &str| serde_json::json!({ "trackName": t, "artistName": a });
+        assert!(misma_cancion("Canción", "Los Tales", &v("cancion (Official Audio)", "Tales")));
+        assert!(misma_cancion("Canción", "Tales", &v("Canción", "Tales & Cuales")));
+        assert!(!misma_cancion("Canción", "Tales", &v("Otra canción", "Tales")));
+        assert!(!misma_cancion("Canción", "Tales", &v("Canción", "Cuales")) && !misma_cancion("Canción", "Tales", &v("Canción", "")));
     }
 
     #[test]
@@ -1081,12 +1163,22 @@ mod pruebas {
             Err(()) => "sin red".into(),
             _ => "otra".into(),
         });
+        // Spotify la recorta más de lo normal, y también se encuentra con el artista mal escrito.
+        let c = Pista { titulo: "El Che y los Rolling Stones".into(), artista: "Los Rancheros".into(), album: "Ni por Todo el Oro del Mundo".into(), duracion: 242.2 };
+        let v = buscar(&c, |_| {}).unwrap().unwrap();
+        assert!(completa(&v) && !otra_version(c.duracion, &c.album, &v), "{}", v["duration"]);
+        let c = Pista { artista: "Los Rancheros Oficial".into(), album: String::new(), ..c };
+        assert!(completa(&buscar(&c, |_| {}).unwrap().unwrap()));
+        let c = Pista { titulo: "On My Way".into(), artista: "Alan Walker".into(), album: "World Of Walker".into(), duracion: 190.75 };
+        let v = buscar_por_duracion(&c, c.duracion).unwrap();
+        println!("con una entrada mala delante: {} s", v["duration"]);
+        assert!((v["duration"].as_f64().unwrap() - 193.0).abs() < 1.5);
         let n = Pista { titulo: "zzqx prueba inexistente".into(), artista: "zzqx".into(), album: String::new(), duracion: 100.0 };
         assert!(matches!(buscar(&n, |_| {}), Ok(None)));
         // La versión con B.o.B dura 250 s y solo existe la letra de la normal, de 227.
         let r = Pista { titulo: "The One That Got Away".into(), artista: "Katy Perry".into(), album: "The One That Got Away (feat. B.o.B)".into(), duracion: 250.4 };
         let v = buscar(&r, |_| {}).unwrap().unwrap();
-        println!("remix: letra de {} s, es otra versión: {}, con su duración: {:?}", v["duration"], otra_version(250.4, &v), buscar_por_duracion(&r, 250.4).map(|v| v["duration"].clone()));
-        assert!(otra_version(250.4, &v) && !otra_version(227.0, &v));
+        assert!(buscar_por_duracion(&r, 250.4).is_none());
+        assert!(otra_version(250.4, &r.album, &v) && !otra_version(227.0, &r.album, &v));
     }
 }
